@@ -1,0 +1,19 @@
+{
+  "post": {
+    "id": 5001,
+    "publication_id": 1001,
+    "title": "Weekly Notes: Gardens",
+    "slug": "weekly-notes-gardens",
+    "post_date": "2026-03-02T09:00:00.000Z",
+    "audience": "everyone"
+  },
+  "publication": {
+    "id": 1001,
+    "name": "Example Gazette",
+    "subdomain": "example",
+    "custom_domain": null,
+    "logo_url": null,
+    "author_id": 2001
+  },
+  "publicationSettings": {}
+}

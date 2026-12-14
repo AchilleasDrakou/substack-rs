@@ -1,0 +1,18 @@
+{
+  "items": [
+    {
+      "entity_key": "c-7002",
+      "type": "comment",
+      "context": { "type": "note", "timestamp": "2026-02-01T12:00:00.000Z", "users": [] },
+      "comment": {
+        "id": 7002,
+        "user_id": 2001,
+        "handle": "samplewriter",
+        "body": "Planning the beds.",
+        "date": "2026-02-01T12:00:00.000Z",
+        "attachments": null
+      }
+    }
+  ],
+  "nextCursor": null
+}

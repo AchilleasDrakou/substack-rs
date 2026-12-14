@@ -1,0 +1,20 @@
+{
+  "id": 5001,
+  "publication_id": 1001,
+  "title": "Weekly Notes: Gardens",
+  "subtitle": "What grew this week",
+  "slug": "weekly-notes-gardens",
+  "type": "newsletter",
+  "post_date": "2026-03-02T09:00:00.000Z",
+  "updated_at": "2026-03-02T10:15:00.000Z",
+  "audience": "everyone",
+  "canonical_url": "https://example.substack.com/p/weekly-notes-gardens",
+  "body_html": "<p>The tomatoes came in early this year.</p>",
+  "wordcount": 812,
+  "reaction_count": 42,
+  "comment_count": 7,
+  "publishedBylines": [ { "id": 2001, "name": "Sample Writer", "handle": "samplewriter" } ],
+  "postTags": [],
+  "next_post_slug": "hello-world",
+  "previous_post_slug": null
+}

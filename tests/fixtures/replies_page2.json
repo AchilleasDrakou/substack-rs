@@ -1,0 +1,7 @@
+{
+  "commentBranches": [
+    { "comment": { "id": 7103, "user_id": 2003, "name": "Reader Two", "body": "Which variety?" }, "descendantComments": [] }
+  ],
+  "moreBranches": 0,
+  "nextCursor": null
+}

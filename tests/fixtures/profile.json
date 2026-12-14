@@ -1,0 +1,31 @@
+{
+  "id": 2001,
+  "name": "Sample Writer",
+  "handle": "samplewriter",
+  "slug": "samplewriter",
+  "bio": "Writes about gardens.",
+  "photo_url": "https://cdn.example.test/avatar-2001.png",
+  "profile_set_up_at": "2024-05-01T08:00:00.000Z",
+  "followerCount": 1234,
+  "subscriberCountString": "Thousands of subscribers",
+  "primaryPublication": {
+    "id": 1001,
+    "subdomain": "example",
+    "custom_domain": "www.example.test",
+    "name": "Example Gazette",
+    "logo_url": null,
+    "author_id": 2001
+  },
+  "publicationUsers": [
+    {
+      "id": 9001,
+      "user_id": 2001,
+      "publication_id": 1001,
+      "role": "admin",
+      "public": true,
+      "is_primary": true,
+      "publication": { "id": 1001, "name": "Example Gazette", "subdomain": "example" }
+    }
+  ],
+  "isFollowing": false
+}

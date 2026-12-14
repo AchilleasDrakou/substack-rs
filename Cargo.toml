@@ -1,0 +1,42 @@
+[package]
+name = "substack-client"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Async client for Substack's unofficial web API: profiles, publications, posts, comments and notes"
+license = "MIT"
+authors = ["Achilleas Drakou"]
+repository = "https://github.com/AchilleasDrakou/substack-rs"
+documentation = "https://docs.rs/substack-client"
+readme = "README.md"
+keywords = ["substack", "newsletter", "api", "client", "async"]
+categories = ["api-bindings", "web-programming::http-client"]
+exclude = [".github/"]
+
+[features]
+default = []
+## Write calls: publish notes, comment, like. Off by default.
+write = []
+
+[dependencies]
+chrono = { version = "0.4.46", default-features = false, features = ["serde", "std", "clock"] }
+futures-core = "0.3.34"
+futures-util = "0.3.34"
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "gzip", "http2", "query"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+tokio = { version = "1.54.2", features = ["time"] }
+tracing = "0.1.45"
+url = "2.5.9"
+
+[dev-dependencies]
+tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "time"] }
+wiremock = "0.6.5"
+
+[package.metadata.docs.rs]
+all-features = true
+
+[[example]]
+name = "publish_note"
+required-features = ["write"]

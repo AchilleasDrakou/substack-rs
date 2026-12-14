@@ -1,0 +1,40 @@
+{
+  "comments": [
+    {
+      "id": 8001,
+      "post_id": 5001,
+      "publication_id": 1001,
+      "user_id": 2002,
+      "name": "Reader One",
+      "handle": "readerone",
+      "body": "Great issue.",
+      "date": "2026-03-02T11:00:00.000Z",
+      "reaction_count": 3,
+      "children_count": 1,
+      "deleted": false,
+      "children": [
+        {
+          "id": 8002,
+          "post_id": 5001,
+          "user_id": 2001,
+          "name": "Sample Writer",
+          "body": "Thank you!",
+          "date": "2026-03-02T11:30:00.000Z",
+          "children": [
+            { "id": 8003, "post_id": 5001, "user_id": 2002, "body": "Looking forward to the next one.", "children": [] }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 8004,
+      "post_id": 5001,
+      "user_id": null,
+      "name": null,
+      "body": null,
+      "deleted": true,
+      "children": null
+    }
+  ],
+  "automod_hidden_comments": []
+}

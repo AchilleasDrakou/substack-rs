@@ -1,0 +1,45 @@
+{
+  "posts": [
+    {
+      "id": 5001,
+      "publication_id": 1001,
+      "title": "Weekly Notes: Gardens",
+      "social_title": "Weekly Notes: Gardens",
+      "subtitle": "What grew this week",
+      "slug": "weekly-notes-gardens",
+      "type": "newsletter",
+      "post_date": "2026-03-02T09:00:00.000Z",
+      "audience": "everyone",
+      "canonical_url": "https://example.substack.com/p/weekly-notes-gardens",
+      "description": "What grew this week",
+      "truncated_body_text": "The tomatoes came in early this year.",
+      "cover_image": "https://cdn.example.test/cover-5001.png",
+      "wordcount": 812,
+      "reaction_count": 42,
+      "comment_count": 7,
+      "child_comment_count": 11,
+      "restacks": 3,
+      "publishedBylines": [
+        { "id": 2001, "name": "Sample Writer", "handle": "samplewriter", "photo_url": null, "bio": "Writes about gardens." }
+      ],
+      "postTags": [ { "id": "tag-1", "name": "Gardening", "slug": "gardening" } ],
+      "podcast_url": null,
+      "some_future_field": { "nested": true }
+    },
+    {
+      "id": 5002,
+      "publication_id": 1001,
+      "title": "Members Only: Seed Catalogue",
+      "subtitle": null,
+      "slug": "members-only-seed-catalogue",
+      "type": "newsletter",
+      "post_date": "2026-02-23T09:00:00.000Z",
+      "audience": "only_paid",
+      "reaction_count": 12,
+      "comment_count": 0,
+      "publishedBylines": null,
+      "postTags": []
+    }
+  ],
+  "nextCursor": "cursor-page-2"
+}

@@ -1,0 +1,24 @@
+{
+  "item": {
+    "entity_key": "c-7001",
+    "type": "comment",
+    "context": { "type": "comment", "timestamp": "2026-03-03T12:00:00.000Z", "users": [] },
+    "comment": {
+      "id": 7001,
+      "user_id": 2001,
+      "name": "Sample Writer",
+      "handle": "samplewriter",
+      "post_id": null,
+      "publication_id": null,
+      "body": "First seedlings are up.",
+      "date": "2026-03-03T12:00:00.000Z",
+      "edited_at": null,
+      "reaction_count": 5,
+      "restacks": 1,
+      "children_count": 2,
+      "attachments": []
+    },
+    "parentComments": [],
+    "canReply": true
+  }
+}

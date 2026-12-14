@@ -1,0 +1,14 @@
+{
+  "posts": [
+    {
+      "id": 5003,
+      "publication_id": 1001,
+      "title": "Hello, World",
+      "slug": "hello-world",
+      "type": "podcast",
+      "post_date": "2026-01-05T09:00:00.000Z",
+      "audience": "some_new_audience_kind"
+    }
+  ],
+  "nextCursor": null
+}

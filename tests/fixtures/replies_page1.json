@@ -1,0 +1,14 @@
+{
+  "rootComment": { "id": 7001, "body": "First seedlings are up." },
+  "commentBranches": [
+    {
+      "comment": { "id": 7101, "user_id": 2002, "name": "Reader One", "handle": "readerone", "body": "Lovely!", "date": "2026-03-03T13:00:00.000Z" },
+      "descendantComments": [
+        { "id": 7102, "user_id": 2001, "name": "Sample Writer", "handle": "samplewriter", "body": "Thanks!", "date": "2026-03-03T13:05:00.000Z" }
+      ]
+    }
+  ],
+  "moreBranches": 1,
+  "nextCursor": "replies-cursor-2",
+  "automodHiddenBranches": []
+}
