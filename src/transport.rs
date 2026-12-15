@@ -97,21 +97,26 @@ impl Transport {
 
     /// Wait until this request's turn so calls are spaced by `min_delay`.
     async fn wait_for_slot(&self) {
-        let delay = self.pacing.min_delay;
-        if delay.is_zero() {
-            return;
-        }
-        let start = {
-            let mut next = self.next_slot.lock().unwrap_or_else(|e| e.into_inner());
-            let now = Instant::now();
-            let start = match *next {
-                Some(t) if t > now => t,
-                _ => now,
+        loop {
+            let deadline = {
+                let mut next = self.next_slot.lock().unwrap_or_else(|e| e.into_inner());
+                let now = Instant::now();
+                match *next {
+                    Some(t) if t > now => t,
+                    _ => {
+                        *next = Some(now + self.pacing.min_delay);
+                        return;
+                    }
+                }
             };
-            *next = Some(start + delay);
-            start
-        };
-        tokio::time::sleep_until(start).await;
+            // Claim a slot only on waking. Another request may extend the wait.
+            tokio::time::sleep_until(deadline).await;
+        }
+    }
+
+    fn defer_slots_until(&self, deadline: Instant) {
+        let mut next = self.next_slot.lock().unwrap_or_else(|e| e.into_inner());
+        *next = (*next).max(Some(deadline));
     }
 
     fn cookie_allowed(&self, url: &Url) -> bool {
@@ -133,7 +138,6 @@ impl Transport {
         let cookie = self.cookie.as_ref().filter(|_| self.cookie_allowed(url));
         let mut attempt = 0u32;
         loop {
-            self.wait_for_slot().await;
             let mut req = self.http.request(method.clone(), url.clone()).query(query);
             if let Some(value) = cookie {
                 req = req.header(header::COOKIE, value.clone());
@@ -143,6 +147,7 @@ impl Transport {
                     .header(header::CONTENT_TYPE, "application/json")
                     .body(b.clone());
             }
+            self.wait_for_slot().await;
             tracing::debug!(method = %method, url = %display_url(url), attempt, "substack request");
             let resp = req.send().await?;
             let status = resp.status();
@@ -150,7 +155,22 @@ impl Transport {
             if status == StatusCode::TOO_MANY_REQUESTS || status == StatusCode::SERVICE_UNAVAILABLE
             {
                 let retry_after = parse_retry_after(resp.headers());
-                if attempt >= self.pacing.max_retries {
+                drop(resp);
+                let wait = retry_after.unwrap_or_else(|| {
+                    self.pacing
+                        .initial_backoff
+                        .saturating_mul(2u32.saturating_pow(attempt))
+                });
+                let deadline = Instant::now()
+                    .checked_add(wait)
+                    .filter(|_| wait <= self.pacing.max_retry_wait);
+                let retry = attempt < self.pacing.max_retries;
+                if let Some(deadline) = deadline
+                    && (retry || retry_after.is_some())
+                {
+                    self.defer_slots_until(deadline);
+                }
+                if !retry || deadline.is_none() {
                     return Err(if status == StatusCode::TOO_MANY_REQUESTS {
                         Error::RateLimited { retry_after }
                     } else {
@@ -161,13 +181,7 @@ impl Transport {
                         }
                     });
                 }
-                let backoff = self.pacing.initial_backoff * 2u32.saturating_pow(attempt);
-                let wait = retry_after.unwrap_or(backoff);
-                if wait > self.pacing.max_retry_wait {
-                    return Err(Error::RateLimited { retry_after });
-                }
                 tracing::warn!(url = %display_url(url), ?wait, status = status.as_u16(), "backing off before retry");
-                tokio::time::sleep(wait).await;
                 attempt += 1;
                 continue;
             }
@@ -255,6 +269,19 @@ mod tests {
         let mut h = HeaderMap::new();
         h.insert(header::RETRY_AFTER, HeaderValue::from_str(v).unwrap());
         h
+    }
+
+    #[tokio::test]
+    async fn cancelling_a_waiter_does_not_reserve_a_slot() {
+        let t = Transport::new(reqwest::Client::new(), None, None, Pacing::default()).unwrap();
+        t.wait_for_slot().await;
+        let first = *t.next_slot.lock().unwrap();
+        assert!(
+            tokio::time::timeout(Duration::ZERO, t.wait_for_slot())
+                .await
+                .is_err()
+        );
+        assert_eq!(*t.next_slot.lock().unwrap(), first);
     }
 
     #[test]

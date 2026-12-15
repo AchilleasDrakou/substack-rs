@@ -128,10 +128,10 @@ output, error messages or logs.
 The client is deliberately slow by default:
 
 - requests start at least 250 ms apart, across all clones of a client;
-- on HTTP 429 or 503 it waits for `Retry-After` (or 1 s, 2 s, 4 s…) and retries
-  up to 3 times;
+- on HTTP 429 or 503 all clones wait for `Retry-After` (or 1 s, 2 s, 4 s…) and the request
+  is retried up to 3 times;
 - if Substack asks for a wait longer than 2 minutes, it returns
-  `Error::RateLimited` at once instead of hanging.
+  the original 429 or 503 error at once.
 
 All of this is adjustable:
 

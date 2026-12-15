@@ -662,3 +662,58 @@ mod write {
         c.like_comment(8001).await.unwrap();
     }
 }
+
+#[tokio::test]
+async fn retry_after_defers_concurrent_requests() {
+    use std::sync::{Arc, Mutex};
+
+    let server = MockServer::start().await;
+    let starts = Arc::new(Mutex::new(Vec::new()));
+    let log = starts.clone();
+    let success = json("post_by_id.json");
+    Mock::given(path("/api/v1/posts/by-id/5001"))
+        .respond_with(move |_: &wiremock::Request| {
+            let mut times = log.lock().unwrap();
+            times.push(Instant::now());
+            if times.len() == 1 {
+                ResponseTemplate::new(429).insert_header("Retry-After", "1")
+            } else {
+                success.clone()
+            }
+        })
+        .expect(5)
+        .mount(&server)
+        .await;
+    let client = Client::builder()
+        .base_url(server.uri())
+        .min_delay(Duration::from_millis(60))
+        .build()
+        .unwrap();
+    let (a, b, c, d) = tokio::join!(
+        client.post(5001),
+        client.post(5001),
+        client.post(5001),
+        client.post(5001)
+    );
+    for result in [a, b, c, d] {
+        result.unwrap();
+    }
+    let times = starts.lock().unwrap();
+    let early = times[1..]
+        .iter()
+        .filter(|t| t.duration_since(times[0]) < Duration::from_secs(1))
+        .count();
+    assert_eq!(early, 0);
+}
+
+#[tokio::test]
+async fn excessive_retry_after_preserves_service_unavailable() {
+    let server = MockServer::start().await;
+    Mock::given(path("/api/v1/posts/by-id/5001"))
+        .respond_with(ResponseTemplate::new(503).insert_header("Retry-After", "3600"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let error = client(&server).post(5001).await.unwrap_err();
+    assert_eq!(error.status(), Some(503));
+}

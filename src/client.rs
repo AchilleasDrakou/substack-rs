@@ -83,7 +83,7 @@ impl ClientBuilder {
     }
 
     /// The longest `Retry-After` the client will wait out. A longer request
-    /// from Substack fails at once with [`Error::RateLimited`]. Defaults to 120 s.
+    /// from Substack fails at once with the original status. Defaults to 120 s.
     pub fn max_retry_wait(mut self, wait: Duration) -> Self {
         self.pacing.max_retry_wait = wait;
         self
