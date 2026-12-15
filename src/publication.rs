@@ -131,6 +131,16 @@ impl Publication {
         })
     }
 
+    /// Signed-in publisher dashboard statistics for the last `days` days.
+    pub async fn subscriber_stats(&self, days: u32) -> Result<crate::models::SubscriberStats> {
+        self.client.require_session()?;
+        let url = self.api("/api/v1/publication/stats/subscribers")?;
+        self.client
+            .transport()
+            .get(url, &[("range", days.to_string())])
+            .await
+    }
+
     /// The publication's base URL.
     pub fn url(&self) -> &Url {
         &self.base

@@ -13,7 +13,13 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 pub enum Error {
     /// The request could not be sent or the connection failed.
     #[error("HTTP transport error: {0}")]
+    #[cfg(not(target_arch = "wasm32"))]
     Transport(#[from] reqwest::Error),
+
+    /// A Workers request failed or timed out.
+    #[cfg(target_arch = "wasm32")]
+    #[error("HTTP transport error: {0}")]
+    Transport(&'static str),
 
     /// The requested resource does not exist (HTTP 404).
     #[error("not found: {0}")]
@@ -79,6 +85,7 @@ impl Error {
             Error::NotFound(_) => Some(404),
             Error::Unauthorized { status, .. } | Error::Api { status, .. } => Some(*status),
             Error::RateLimited { .. } => Some(429),
+            #[cfg(not(target_arch = "wasm32"))]
             Error::Transport(e) => e.status().map(|s| s.as_u16()),
             _ => None,
         }

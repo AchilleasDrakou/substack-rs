@@ -3,12 +3,15 @@
 use std::sync::Mutex;
 use std::time::Duration;
 
-use reqwest::header::{self, HeaderMap, HeaderValue};
-use reqwest::{Method, StatusCode};
+use http::header::{self, HeaderMap, HeaderValue};
+use http::{Method, StatusCode};
 #[cfg(feature = "write")]
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use tokio::time::Instant;
+#[cfg_attr(target_arch = "wasm32", path = "transport/cloudflare.rs")]
+#[cfg_attr(not(target_arch = "wasm32"), path = "transport/native.rs")]
+pub(crate) mod backend;
+use backend::Instant;
 use url::Url;
 
 use crate::error::{Error, Result};
@@ -36,7 +39,7 @@ impl Default for Pacing {
 
 #[derive(Debug)]
 pub(crate) struct Transport {
-    http: reqwest::Client,
+    http: backend::Client,
     cookie: Option<HeaderValue>,
     /// Hosts other than `substack.com` and its subdomains that may receive the cookie.
     extra_trusted_host: Option<String>,
@@ -46,7 +49,7 @@ pub(crate) struct Transport {
 
 impl Transport {
     pub(crate) fn new(
-        http: reqwest::Client,
+        http: backend::Client,
         session: Option<Session>,
         extra_trusted_host: Option<String>,
         pacing: Pacing,
@@ -131,7 +134,7 @@ impl Transport {
                 }
             };
             // Claim a slot only on waking. Another request may extend the wait.
-            tokio::time::sleep_until(deadline).await;
+            backend::sleep_until(deadline).await;
         }
     }
 
@@ -155,22 +158,14 @@ impl Transport {
         url: &Url,
         query: &[(&str, String)],
         body: Option<bytes::Bytes>,
-    ) -> Result<reqwest::Response> {
+    ) -> Result<backend::Response> {
         let cookie = self.cookie.as_ref().filter(|_| self.cookie_allowed(url));
         let mut attempt = 0u32;
         loop {
-            let mut req = self.http.request(method.clone(), url.clone()).query(query);
-            if let Some(value) = cookie {
-                req = req.header(header::COOKIE, value.clone());
-            }
-            if let Some(b) = &body {
-                req = req
-                    .header(header::CONTENT_TYPE, "application/json")
-                    .body(b.clone());
-            }
             self.wait_for_slot().await;
             tracing::debug!(method = %method, url = %display_url(url), attempt, "substack request");
-            let resp = req.send().await?;
+            let resp =
+                backend::send(&self.http, &method, url, query, cookie, body.as_ref()).await?;
             let status = resp.status();
 
             if status == StatusCode::TOO_MANY_REQUESTS || status == StatusCode::SERVICE_UNAVAILABLE
@@ -212,9 +207,9 @@ impl Transport {
     }
 }
 
-async fn decode<T: DeserializeOwned>(resp: reqwest::Response, url: &Url) -> Result<T> {
+async fn decode<T: DeserializeOwned>(resp: backend::Response, url: &Url) -> Result<T> {
     let status = resp.status();
-    let bytes = resp.bytes().await?;
+    let bytes = backend::bytes(resp).await?;
     if !status.is_success() {
         return Err(map_status(status, display_url(url), &bytes));
     }
@@ -277,8 +272,7 @@ fn parse_retry_after(headers: &HeaderMap) -> Option<Duration> {
         return Some(Duration::from_secs(secs));
     }
     let when = chrono::DateTime::parse_from_rfc2822(raw).ok()?;
-    let delta = when.with_timezone(&chrono::Utc)
-        - chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now());
+    let delta = when.with_timezone(&chrono::Utc) - backend::utc_now();
     Some(delta.to_std().unwrap_or(Duration::ZERO))
 }
 

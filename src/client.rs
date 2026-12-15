@@ -123,21 +123,7 @@ impl ClientBuilder {
             .host_str()
             .map(str::to_ascii_lowercase)
             .filter(|h| h != "substack.com");
-        let http = reqwest::Client::builder()
-            .user_agent(self.user_agent)
-            .timeout(self.timeout)
-            .redirect(reqwest::redirect::Policy::custom(|attempt| {
-                if attempt
-                    .previous()
-                    .last()
-                    .is_some_and(|url| url.path().starts_with("/profile/"))
-                {
-                    attempt.stop()
-                } else {
-                    reqwest::redirect::Policy::default().redirect(attempt)
-                }
-            }))
-            .build()?;
+        let http = crate::transport::backend::build(self.user_agent, self.timeout)?;
         let transport = Transport::new(http, self.session, extra_host, self.pacing)?;
         Ok(Client {
             inner: Arc::new(Inner { transport, base }),

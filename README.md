@@ -188,3 +188,17 @@ are only ever tested against the mock server.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Publisher statistics and Cloudflare Workers
+
+With a signed-in client, call `client.publication("myletter")?.subscriber_stats(7).await?`
+for seven days of dashboard data. The headline email count is `stats.total_email`.
+Treat a missing value as unavailable. Counts can be single values or series.
+
+For a Rust Worker (Rust 1.91+), disable default features and enable
+`cloudflare`. Build for `wasm32-unknown-unknown`. Construct the client inside
+the event handler and read the session from a Worker secret. The wasm backend
+uses Fetch and Workers timers for pacing, retries and timeouts. Redirects are
+returned to the client to keep cookies on the intended host, so use the
+publication's Substack subdomain directly. Native builds still use reqwest
+and Tokio.
