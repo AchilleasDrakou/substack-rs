@@ -290,24 +290,20 @@ impl Client {
 
     /// A user's notes, newest first.
     pub fn notes(&self, user_id: u64) -> Paginated<Note> {
+        use futures_util::{StreamExt, TryStreamExt};
+
         let client = self.clone();
+        // Advance the cursor using the raw page, even if every item is a post.
         cursor_stream(move |cursor| {
             let client = client.clone();
             async move {
-                let page = client
+                client
                     .profile_feed_page(user_id, Some("note"), cursor)
-                    .await?;
-                let items = page
-                    .items
-                    .into_iter()
-                    .filter_map(|item| item.comment)
-                    .collect();
-                Ok(Page {
-                    items,
-                    next_cursor: page.next_cursor,
-                })
+                    .await
             }
         })
+        .try_filter_map(|item| std::future::ready(Ok(item.comment)))
+        .boxed()
     }
 
     async fn profile_feed_page(
@@ -363,7 +359,12 @@ impl Client {
         if !self.is_signed_in() {
             return Ok(false);
         }
-        match self.own_profile().await {
+        let url = self.api("/api/v1/user/profile/self")?;
+        match self
+            .transport()
+            .get::<serde::de::IgnoredAny>(url, &[])
+            .await
+        {
             Ok(_) => Ok(true),
             Err(Error::Unauthorized { .. }) => Ok(false),
             Err(e) => Err(e),

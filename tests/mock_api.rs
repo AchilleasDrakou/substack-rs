@@ -232,6 +232,41 @@ async fn profile_by_id_without_activity_is_not_found() {
 }
 
 #[tokio::test]
+async fn notes_continue_past_a_page_of_posts() {
+    let server = MockServer::start().await;
+    Mock::given(path("/api/v1/reader/feed/profile/2001"))
+        .and(query_param_is_missing("cursor"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "items": [{"type":"post"}], "nextCursor":"more"
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/api/v1/reader/feed/profile/2001"))
+        .and(query_param("cursor", "more"))
+        .respond_with(json("feed_notes_page2.json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let notes: Vec<_> = client(&server).notes(2001).try_collect().await.unwrap();
+    assert_eq!(notes.len(), 1);
+    assert_eq!(notes[0].id, 7002);
+}
+
+#[tokio::test]
+async fn connectivity_only_checks_the_session_once() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/v1/user/profile/self"))
+        .respond_with(json("own_profile_self.json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    assert!(signed_in(&server).test_connectivity().await.unwrap());
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn notes_stream_skips_posts_and_follows_cursor() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
