@@ -58,10 +58,15 @@ pub struct Comment {
 impl Comment {
     /// This comment and every reply below it, depth first.
     pub fn flatten(&self) -> Vec<&Comment> {
-        let mut out = vec![self];
-        for child in &self.children {
-            out.extend(child.flatten());
+        fn collect<'a>(comment: &'a Comment, out: &mut Vec<&'a Comment>) {
+            out.push(comment);
+            for child in &comment.children {
+                collect(child, out);
+            }
         }
+
+        let mut out = Vec::with_capacity(1 + self.children.len());
+        collect(self, &mut out);
         out
     }
 }

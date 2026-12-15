@@ -47,13 +47,13 @@ impl Default for ArchiveQuery {
         ArchiveQuery {
             sort: ArchiveSort::New,
             search: None,
-            page_size: 12,
+            page_size: 25,
         }
     }
 }
 
 impl ArchiveQuery {
-    /// Newest posts first, 12 per request.
+    /// Newest posts first, 25 per request.
     pub fn new() -> Self {
         Self::default()
     }
@@ -71,10 +71,10 @@ impl ArchiveQuery {
         self
     }
 
-    /// Posts per request, from 1 to 50. This changes how many requests are
+    /// Posts per request, from 1 to 25. This changes how many requests are
     /// made, not how many posts the stream yields.
     pub fn page_size(mut self, size: u32) -> Self {
-        self.page_size = size.clamp(1, 50);
+        self.page_size = size.clamp(1, 25);
         self
     }
 
@@ -159,16 +159,9 @@ impl Publication {
                     .transport()
                     .get(url, &query.to_query(cursor))
                     .await?;
-                Ok(match page {
-                    ArchivePage::Cursor { posts, next_cursor } => Page {
-                        items: posts,
-                        next_cursor,
-                    },
-                    // Older response shape: a bare list with no cursor.
-                    ArchivePage::Bare(posts) => Page {
-                        items: posts,
-                        next_cursor: None,
-                    },
+                Ok(Page {
+                    items: page.posts,
+                    next_cursor: page.next_cursor,
                 })
             }
         })
@@ -206,15 +199,49 @@ impl Publication {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum ArchivePage {
-    Cursor {
-        posts: Vec<Post>,
-        #[serde(default, rename = "nextCursor")]
-        next_cursor: Option<String>,
-    },
-    Bare(Vec<Post>),
+struct ArchivePage {
+    posts: Vec<Post>,
+    next_cursor: Option<String>,
+}
+
+impl<'de> Deserialize<'de> for ArchivePage {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::{
+            MapAccess, SeqAccess, Visitor,
+            value::{MapAccessDeserializer, SeqAccessDeserializer},
+        };
+
+        struct ArchiveVisitor;
+        impl<'de> Visitor<'de> for ArchiveVisitor {
+            type Value = ArchivePage;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("an archive object or a list of posts")
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<ArchivePage, A::Error> {
+                Ok(ArchivePage {
+                    posts: Vec::deserialize(SeqAccessDeserializer::new(seq))?,
+                    next_cursor: None,
+                })
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<ArchivePage, A::Error> {
+                #[derive(Deserialize)]
+                struct CursorPage {
+                    posts: Vec<Post>,
+                    #[serde(rename = "nextCursor")]
+                    next_cursor: Option<String>,
+                }
+                let page = CursorPage::deserialize(MapAccessDeserializer::new(map))?;
+                Ok(ArchivePage {
+                    posts: page.posts,
+                    next_cursor: page.next_cursor,
+                })
+            }
+        }
+        deserializer.deserialize_any(ArchiveVisitor)
+    }
 }
 
 fn parse_address(address: &str) -> Result<Url> {
@@ -261,6 +288,7 @@ mod tests {
 
     #[test]
     fn archive_query_parameters() {
+        assert_eq!(ArchiveQuery::new().page_size(0).page_size, 1);
         let q = ArchiveQuery::new()
             .sort(ArchiveSort::Top)
             .search("rust")
@@ -270,7 +298,7 @@ mod tests {
             q,
             vec![
                 ("sort", "top".to_owned()),
-                ("limit", "50".to_owned()),
+                ("limit", "25".to_owned()),
                 ("search", "rust".to_owned()),
                 ("cursor", "abc".to_owned()),
             ]

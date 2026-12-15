@@ -43,7 +43,7 @@ async fn archive_streams_across_cursor_pages() {
     Mock::given(method("GET"))
         .and(path("/api/v1/archive"))
         .and(query_param("sort", "new"))
-        .and(query_param("limit", "12"))
+        .and(query_param("limit", "25"))
         .and(query_param_is_missing("cursor"))
         .respond_with(json("archive_page1.json"))
         .expect(1)

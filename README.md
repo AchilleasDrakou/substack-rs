@@ -75,7 +75,8 @@ More in [`examples/`](examples):
 | Writing (`write` feature) | `publish_note(&draft)`, `reply_to_note(id, &draft)`, `like_comment(id)`, `publication.add_comment(post_id, text, parent)`, `publication.like_post(post_id)` |
 
 Calls that list things return a `Paginated<T>`, a `Stream` that fetches the
-next page only when you get to it. Use `.take(n)` to stop early.
+next page only when you get to it. Use `.take(n)` to stop early. Archives default to 25
+posts per request. `ArchiveQuery::page_size` clamps the limit to 1 through 25.
 
 Every entity has an `extra` map with the JSON fields this crate does not model,
 so a field Substack adds tomorrow is still reachable today.
