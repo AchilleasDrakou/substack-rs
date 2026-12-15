@@ -82,6 +82,27 @@ impl Transport {
         decode(response, &url).await
     }
 
+    pub(crate) async fn head_location(&self, url: Url) -> Result<Option<Url>> {
+        let resp = self.send(Method::HEAD, &url, &[], None).await?;
+        let status = resp.status();
+        if status.is_redirection() {
+            return Ok(resp
+                .headers()
+                .get(header::LOCATION)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|location| url.join(location).ok()));
+        }
+        if status.is_success()
+            || matches!(
+                status,
+                StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED
+            )
+        {
+            return Ok(None);
+        }
+        Err(map_status(status, display_url(&url), &[]))
+    }
+
     #[cfg(feature = "write")]
     pub(crate) async fn post<T: DeserializeOwned, B: Serialize + ?Sized>(
         &self,

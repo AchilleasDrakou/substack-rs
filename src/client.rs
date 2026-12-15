@@ -126,6 +126,17 @@ impl ClientBuilder {
         let http = reqwest::Client::builder()
             .user_agent(self.user_agent)
             .timeout(self.timeout)
+            .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                if attempt
+                    .previous()
+                    .last()
+                    .is_some_and(|url| url.path().starts_with("/profile/"))
+                {
+                    attempt.stop()
+                } else {
+                    reqwest::redirect::Policy::default().redirect(attempt)
+                }
+            }))
             .build()?;
         let transport = Transport::new(http, self.session, extra_host, self.pacing)?;
         Ok(Client {
@@ -200,11 +211,24 @@ impl Client {
 
     /// A profile by numeric user id.
     ///
-    /// Substack only serves profiles by handle, so this looks the handle up in
-    /// the user's public activity first. It returns [`Error::NotFound`] for a
-    /// user with no public activity.
+    /// Resolve the handle from the profile redirect, falling back to public
+    /// activity when the redirect is missing or has an unfamiliar format.
     pub async fn profile_by_id(&self, user_id: u64) -> Result<Profile> {
-        let page = self.profile_feed_page(user_id, None, None).await?;
+        let url = self.api(&format!("/profile/{user_id}"))?;
+        if let Some(target) = self.transport().head_location(url).await?
+            && let Some(handle) = target.path().trim_end_matches('/').strip_prefix("/@")
+            && !handle.is_empty()
+            && !handle.contains('/')
+        {
+            return self.profile(handle).await;
+        }
+        #[derive(Deserialize)]
+        struct Feed {
+            #[serde(default)]
+            items: Vec<FeedItem>,
+        }
+        let url = self.api(&format!("/api/v1/reader/feed/profile/{user_id}"))?;
+        let page: Feed = self.transport().get(url, &[]).await?;
         let handle = page
             .items
             .iter()
@@ -296,34 +320,22 @@ impl Client {
         // Advance the cursor using the raw page, even if every item is a post.
         cursor_stream(move |cursor| {
             let client = client.clone();
-            async move {
-                client
-                    .profile_feed_page(user_id, Some("note"), cursor)
-                    .await
-            }
+            async move { client.notes_page(user_id, cursor).await }
         })
         .try_filter_map(|item| std::future::ready(Ok(item.comment)))
         .boxed()
     }
 
-    async fn profile_feed_page(
-        &self,
-        user_id: u64,
-        kind: Option<&str>,
-        cursor: Option<String>,
-    ) -> Result<Page<FeedItem>> {
+    async fn notes_page(&self, user_id: u64, cursor: Option<String>) -> Result<Page<NoteItem>> {
         #[derive(Deserialize)]
         struct Envelope {
             #[serde(default)]
-            items: Vec<FeedItem>,
+            items: Vec<NoteItem>,
             #[serde(default, rename = "nextCursor")]
             next_cursor: Option<String>,
         }
         let url = self.api(&format!("/api/v1/reader/feed/profile/{user_id}"))?;
-        let mut query = Vec::new();
-        if let Some(kind) = kind {
-            query.push(("types", kind.to_owned()));
-        }
+        let mut query = vec![("types", "note".to_owned())];
         if let Some(cursor) = cursor {
             query.push(("cursor", cursor));
         }
@@ -438,11 +450,22 @@ struct ReaderItem<T> {
 }
 
 #[derive(Debug, Deserialize)]
+struct NoteItem {
+    comment: Option<Note>,
+}
+
+#[derive(Debug, Deserialize)]
 struct FeedItem {
     #[serde(default)]
     context: Option<FeedContext>,
     #[serde(default)]
-    comment: Option<Note>,
+    comment: Option<FeedAuthor>,
+}
+
+#[derive(Debug, Deserialize)]
+struct FeedAuthor {
+    user_id: Option<u64>,
+    handle: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]

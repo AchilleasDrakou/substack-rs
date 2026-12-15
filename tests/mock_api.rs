@@ -191,9 +191,9 @@ async fn profile_by_handle_and_by_id() {
         .expect(2)
         .mount(&server)
         .await;
-    Mock::given(method("GET"))
-        .and(path("/api/v1/reader/feed/profile/2001"))
-        .respond_with(json("feed_notes_page1.json"))
+    Mock::given(method("HEAD"))
+        .and(path("/profile/2001"))
+        .respond_with(ResponseTemplate::new(301).insert_header("Location", "/@samplewriter"))
         .expect(1)
         .mount(&server)
         .await;
@@ -214,6 +214,63 @@ async fn profile_by_handle_and_by_id() {
 
     let by_id = c.profile_by_id(2001).await.unwrap();
     assert_eq!(by_id.handle, "samplewriter");
+}
+
+#[tokio::test]
+async fn profile_lookup_falls_back_to_author_fields_only() {
+    let server = MockServer::start().await;
+    Mock::given(method("HEAD"))
+        .and(path("/profile/2001"))
+        .respond_with(ResponseTemplate::new(302).insert_header("Location", "/other"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/v1/reader/feed/profile/2001"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "items":[{"comment":{"user_id":2001,"handle":"samplewriter"}}]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/api/v1/user/samplewriter/public_profile"))
+        .respond_with(json("profile.json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    assert_eq!(client(&server).profile_by_id(2001).await.unwrap().id, 2001);
+}
+
+#[tokio::test]
+async fn following_resolves_quiet_accounts_lazily() {
+    let server = MockServer::start().await;
+    Mock::given(path("/api/v1/feed/following"))
+        .respond_with(ResponseTemplate::new(200).set_body_json([2001, 2002]))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("HEAD"))
+        .and(path("/profile/2001"))
+        .respond_with(ResponseTemplate::new(301).insert_header(
+            "Location",
+            "https://substack.com/@samplewriter?source=profile",
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/api/v1/user/samplewriter/public_profile"))
+        .respond_with(json("profile.json"))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let profiles: Vec<_> = signed_in(&server)
+        .following()
+        .take(1)
+        .try_collect()
+        .await
+        .unwrap();
+    assert_eq!(profiles[0].id, 2001);
+    assert_eq!(server.received_requests().await.unwrap().len(), 3);
 }
 
 #[tokio::test]
