@@ -6,6 +6,26 @@ All notable changes to this crate are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Resolve numeric profile IDs from the profile redirect so accounts without
+  public activity can appear in `following()`. If there is no usable redirect,
+  read only the author fields from the activity feed.
+- Check a session with one request to the account endpoint.
+- Request 25 archive posts by default and clamp page sizes to 1 through 25.
+- Decode archive pages in one pass and collect comment threads into one vector.
+- Enable Brotli alongside gzip by default. Rustls remains the default TLS
+  backend. With default features disabled, select `rustls` or `native-tls`.
+- Validate the session header when building the client and reuse it on
+  trusted hosts. Encode write bodies once across retries.
+
+### Fixed
+
+- Keep reading notes when a page contains only posts and has a next cursor.
+- Share retry delays across client clones, release responses before waiting,
+  and leave request slots available when a waiting call is cancelled.
+- Preserve HTTP 503 when the requested delay exceeds the configured maximum.
+
 ## [0.1.0] - 2026-12-14
 
 ### Added
