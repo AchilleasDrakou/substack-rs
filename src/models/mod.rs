@@ -14,7 +14,7 @@ pub use comment::{Comment, ReplyBranch};
 pub use note::Note;
 pub use post::{Audience, Byline, Post, PostTag};
 pub use profile::{Profile, PublicationRole};
-pub use publication::PublicationSummary;
+pub use publication::{PublicationSummary, SubscriberCounts, SubscriberStats};
 
 /// Fields present in the JSON but not modelled as struct fields.
 pub type Extra = serde_json::Map<String, serde_json::Value>;

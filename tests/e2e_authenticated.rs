@@ -105,3 +105,14 @@ async fn following_list() {
         println!("first followed account: {:?}", profile.map(|p| p.handle));
     }
 }
+
+#[tokio::test]
+#[ignore = "live publisher dashboard test"]
+async fn own_subscriber_stats() {
+    let Some(env) = env() else { return };
+    let publication = env.client.publication(&env.publication).unwrap();
+    let Ok(stats) = publication.subscriber_stats(7).await else {
+        panic!("subscriber stats unavailable")
+    };
+    println!("{}", stats.total_email.expect("missing totalEmail"));
+}

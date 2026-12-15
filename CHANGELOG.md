@@ -6,6 +6,11 @@ All notable changes to this crate are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Read signed-in publisher counts with `Publication::subscriber_stats(days)`.
+- Opt into Cloudflare Workers Fetch and timers on wasm32 with `cloudflare`.
+
 ### Changed
 
 - Resolve numeric profile IDs from the profile redirect so accounts without

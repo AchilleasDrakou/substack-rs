@@ -30,7 +30,12 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-#[cfg(not(any(feature = "rustls", feature = "native-tls")))]
+#[cfg(all(target_arch = "wasm32", not(feature = "cloudflare")))]
+compile_error!("enable the cloudflare feature for Workers");
+#[cfg(all(
+    not(target_arch = "wasm32"),
+    not(any(feature = "rustls", feature = "native-tls"))
+))]
 compile_error!("enable the rustls or native-tls feature for HTTPS");
 
 mod client;

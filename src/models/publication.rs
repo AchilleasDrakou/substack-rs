@@ -38,3 +38,40 @@ impl PublicationSummary {
             .map(|s| format!("https://{s}.substack.com"))
     }
 }
+
+/// Subscriber counts returned for one point or a range of dates.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SubscriberCounts {
+    /// A single count.
+    Count(u64),
+    /// Values in the same order as the dates. Gaps stay missing.
+    Series(Vec<Option<u64>>),
+    /// An unrecognised breakdown, retained without losing the email total.
+    Other(serde_json::Value),
+}
+
+/// Publisher dashboard statistics. A missing figure is distinct from zero.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SubscriberStats {
+    /// The dashboard's date or date axis, as returned.
+    pub created_at: Option<serde_json::Value>,
+    /// Subscriber counts across the requested range.
+    pub subscribers: Option<SubscriberCounts>,
+    /// Lifetime subscribers.
+    pub lifetime_subscribers: Option<SubscriberCounts>,
+    /// Complimentary subscribers.
+    pub comp_subscribers: Option<SubscriberCounts>,
+    /// Gift subscribers.
+    pub gift_subscribers: Option<SubscriberCounts>,
+    /// Free trial subscribers.
+    pub free_trial_subscribers: Option<SubscriberCounts>,
+    /// Founding subscribers.
+    pub founding_subscribers: Option<SubscriberCounts>,
+    /// Headline email subscriber total.
+    #[serde(rename = "totalEmail")]
+    pub total_email: Option<u64>,
+    /// Additional dashboard fields.
+    #[serde(flatten)]
+    pub extra: Extra,
+}

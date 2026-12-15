@@ -774,3 +774,41 @@ async fn excessive_retry_after_preserves_service_unavailable() {
     let error = client(&server).post(5001).await.unwrap_err();
     assert_eq!(error.status(), Some(503));
 }
+
+#[tokio::test]
+async fn subscriber_stats_require_session_and_keep_missing_counts_distinct() {
+    use substack_client::models::SubscriberCounts;
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/v1/publication/stats/subscribers"))
+        .and(query_param("range", "7"))
+        .and(header("cookie", "substack.sid=test-session-value"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "totalEmail":1344, "subscribers":[1,null,3], "comp_subscribers":0, "newField":true
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    assert!(matches!(
+        client(&server)
+            .publication(&server.uri())
+            .unwrap()
+            .subscriber_stats(7)
+            .await,
+        Err(Error::MissingSession)
+    ));
+    let stats = signed_in(&server)
+        .publication(&server.uri())
+        .unwrap()
+        .subscriber_stats(7)
+        .await
+        .unwrap();
+    assert_eq!(stats.total_email, Some(1344));
+    assert_eq!(stats.comp_subscribers, Some(SubscriberCounts::Count(0)));
+    assert_eq!(
+        stats.subscribers,
+        Some(SubscriberCounts::Series(vec![Some(1), None, Some(3)]))
+    );
+    assert_eq!(stats.gift_subscribers, None);
+    assert_eq!(stats.extra["newField"], true);
+}

@@ -20,19 +20,26 @@ native-tls = ["reqwest/native-tls"]
 brotli = ["reqwest/brotli"]
 ## Write calls: publish notes, comment, like. Off by default.
 write = []
+cloudflare = ["dep:worker"]
 
 [dependencies]
 bytes = "1"
 chrono = { version = "0.4.46", default-features = false, features = ["serde", "std"] }
 futures-core = "0.3.34"
 futures-util = { version = "0.3.34", default-features = false, features = ["alloc"] }
-reqwest = { version = "0.13.5", default-features = false, features = ["gzip", "http2", "query"] }
+http = "1"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 thiserror = "2.0.21"
-tokio = { version = "1.54.2", features = ["time"] }
 tracing = { version = "0.1.45", default-features = false, features = ["std"] }
 url = "2.5.9"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+reqwest = { version = "0.13.5", default-features = false, features = ["gzip", "http2", "query"] }
+tokio = { version = "1.54.2", features = ["time"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+worker = { version = "0.9", optional = true }
 
 [dev-dependencies]
 tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "time"] }
