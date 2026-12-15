@@ -39,14 +39,50 @@ impl PublicationSummary {
     }
 }
 
+// The dashboard mixes JSON numbers and base-ten strings, including within
+// one series. Reject signs, whitespace, fractions and overflow.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum WireCount {
+    Number(u64),
+    Text(String),
+}
+
+impl WireCount {
+    fn parse<E: serde::de::Error>(self) -> Result<u64, E> {
+        match self {
+            Self::Number(n) => Ok(n),
+            Self::Text(s) if s.bytes().all(|b| b.is_ascii_digit()) => s.parse().map_err(E::custom),
+            Self::Text(_) => Err(E::custom("expected an unsigned decimal count")),
+        }
+    }
+}
+
+fn count<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    WireCount::deserialize(d)?.parse()
+}
+
+fn optional_count<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
+    Option::<WireCount>::deserialize(d)?
+        .map(WireCount::parse)
+        .transpose()
+}
+
+fn series<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Option<u64>>, D::Error> {
+    Vec::<Option<WireCount>>::deserialize(d)?
+        .into_iter()
+        .map(|n| n.map(WireCount::parse).transpose())
+        .collect()
+}
+
 /// Subscriber counts returned for one point or a range of dates.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum SubscriberCounts {
     /// A single count.
-    Count(u64),
+    Count(#[serde(deserialize_with = "count")] u64),
     /// Values in the same order as the dates. Gaps stay missing.
-    Series(Vec<Option<u64>>),
+    Series(#[serde(deserialize_with = "series")] Vec<Option<u64>>),
     /// An unrecognised breakdown, retained without losing the email total.
     Other(serde_json::Value),
 }
@@ -69,7 +105,7 @@ pub struct SubscriberStats {
     /// Founding subscribers.
     pub founding_subscribers: Option<SubscriberCounts>,
     /// Headline email subscriber total.
-    #[serde(rename = "totalEmail")]
+    #[serde(default, rename = "totalEmail", deserialize_with = "optional_count")]
     pub total_email: Option<u64>,
     /// Additional dashboard fields.
     #[serde(flatten)]

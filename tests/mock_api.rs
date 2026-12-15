@@ -812,3 +812,30 @@ async fn subscriber_stats_require_session_and_keep_missing_counts_distinct() {
     assert_eq!(stats.gift_subscribers, None);
     assert_eq!(stats.extra["newField"], true);
 }
+
+#[test]
+fn dashboard_accepts_only_unsigned_decimal_strings_as_counts() {
+    use substack_client::models::{SubscriberCounts, SubscriberStats};
+    let stats: SubscriberStats = serde_json::from_value(serde_json::json!({
+        "totalEmail":"1343", "subscribers":["42",null,3], "founding_subscribers":"0"
+    }))
+    .unwrap();
+    assert_eq!(stats.total_email, Some(1343));
+    assert_eq!(
+        stats.subscribers,
+        Some(SubscriberCounts::Series(vec![Some(42), None, Some(3)]))
+    );
+    assert_eq!(stats.founding_subscribers, Some(SubscriberCounts::Count(0)));
+    for invalid in ["", "-1", "+1", "1.1", " 1", "1e3", "18446744073709551616"] {
+        assert!(
+            serde_json::from_value::<SubscriberStats>(serde_json::json!({"totalEmail":invalid}))
+                .is_err()
+        );
+    }
+    assert_eq!(
+        serde_json::from_str::<SubscriberStats>("{}")
+            .unwrap()
+            .total_email,
+        None
+    );
+}

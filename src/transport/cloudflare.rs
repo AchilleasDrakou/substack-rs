@@ -47,6 +47,17 @@ pub(super) async fn bytes(resp: Response) -> Result<bytes::Bytes> {
     Ok(resp.into_body())
 }
 
+// Dropping the Rust future alone does not cancel the JavaScript promise.
+struct AbortOnDrop(Option<AbortController>);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        if let Some(controller) = self.0.take() {
+            controller.abort();
+        }
+    }
+}
+
 pub(super) async fn send(
     http: &Client,
     method: &Method,
@@ -58,6 +69,7 @@ pub(super) async fn send(
     SendFuture::new(async {
         let controller = AbortController::default();
         let signal = controller.signal();
+        let mut guard = AbortOnDrop(Some(controller));
         let fetch = async {
             let mut url = url.clone();
             if !query.is_empty() {
@@ -94,6 +106,10 @@ pub(super) async fn send(
                 }
             }
             let data = if *method == Method::HEAD || matches!(resp.status_code(), 429 | 503) {
+                if let worker::ResponseBody::Stream(stream) = resp.body() {
+                    // A rejected cancellation must not mask the retry status.
+                    let _ = worker::wasm_bindgen_futures::JsFuture::from(stream.cancel()).await;
+                }
                 Vec::new()
             } else {
                 resp.bytes().await?
@@ -102,11 +118,11 @@ pub(super) async fn send(
                 .map_err(|_| worker::Error::RustError("invalid response".into()))
         };
         match select(std::pin::pin!(fetch), Box::pin(Delay::from(http.timeout))).await {
-            Either::Left((result, _)) => result.map_err(|_| Error::Transport("fetch failed")),
-            Either::Right(_) => {
-                controller.abort();
-                Err(Error::Transport("request timed out"))
+            Either::Left((result, _)) => {
+                guard.0 = None;
+                result.map_err(|_| Error::Transport("fetch failed"))
             }
+            Either::Right(_) => Err(Error::Transport("request timed out")),
         }
     })
     .await
