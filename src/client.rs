@@ -127,7 +127,7 @@ impl ClientBuilder {
             .user_agent(self.user_agent)
             .timeout(self.timeout)
             .build()?;
-        let transport = Transport::new(http, self.session, extra_host, self.pacing);
+        let transport = Transport::new(http, self.session, extra_host, self.pacing)?;
         Ok(Client {
             inner: Arc::new(Inner { transport, base }),
         })

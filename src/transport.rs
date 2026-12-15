@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use reqwest::header::{self, HeaderMap, HeaderValue};
 use reqwest::{Method, StatusCode};
+#[cfg(feature = "write")]
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::time::Instant;
@@ -36,7 +37,7 @@ impl Default for Pacing {
 #[derive(Debug)]
 pub(crate) struct Transport {
     http: reqwest::Client,
-    session: Option<Session>,
+    cookie: Option<HeaderValue>,
     /// Hosts other than `substack.com` and its subdomains that may receive the cookie.
     extra_trusted_host: Option<String>,
     pacing: Pacing,
@@ -49,18 +50,27 @@ impl Transport {
         session: Option<Session>,
         extra_trusted_host: Option<String>,
         pacing: Pacing,
-    ) -> Self {
-        Transport {
+    ) -> Result<Self> {
+        let cookie = session
+            .map(|session| {
+                let mut value = HeaderValue::from_str(&session.header_value()).map_err(|_| {
+                    Error::InvalidUrl("session cookie has invalid characters".into())
+                })?;
+                value.set_sensitive(true);
+                Ok::<_, Error>(value)
+            })
+            .transpose()?;
+        Ok(Transport {
             http,
-            session,
+            cookie,
             extra_trusted_host,
             pacing,
             next_slot: Mutex::new(None),
-        }
+        })
     }
 
     pub(crate) fn has_session(&self) -> bool {
-        self.session.is_some()
+        self.cookie.is_some()
     }
 
     pub(crate) async fn get<T: DeserializeOwned>(
@@ -68,16 +78,21 @@ impl Transport {
         url: Url,
         query: &[(&str, String)],
     ) -> Result<T> {
-        self.send::<T, ()>(Method::GET, url, query, None).await
+        let response = self.send(Method::GET, &url, query, None).await?;
+        decode(response, &url).await
     }
 
-    #[cfg_attr(not(feature = "write"), allow(dead_code))]
+    #[cfg(feature = "write")]
     pub(crate) async fn post<T: DeserializeOwned, B: Serialize + ?Sized>(
         &self,
         url: Url,
         body: &B,
     ) -> Result<T> {
-        self.send(Method::POST, url, &[], Some(body)).await
+        let body = serde_json::to_vec(body).map_err(Error::Encode)?;
+        let response = self
+            .send(Method::POST, &url, &[], Some(body.into()))
+            .await?;
+        decode(response, &url).await
     }
 
     /// Wait until this request's turn so calls are spaced by `min_delay`.
@@ -103,42 +118,32 @@ impl Transport {
         let Some(host) = url.host_str() else {
             return false;
         };
-        let host = host.to_ascii_lowercase();
         host == "substack.com"
             || host.ends_with(".substack.com")
-            || self.extra_trusted_host.as_deref() == Some(host.as_str())
+            || self.extra_trusted_host.as_deref() == Some(host)
     }
 
-    async fn send<T: DeserializeOwned, B: Serialize + ?Sized>(
+    async fn send(
         &self,
         method: Method,
-        url: Url,
+        url: &Url,
         query: &[(&str, String)],
-        body: Option<&B>,
-    ) -> Result<T> {
-        let mut headers = HeaderMap::new();
-        if let Some(session) = &self.session
-            && self.cookie_allowed(&url)
-        {
-            let mut value = HeaderValue::from_str(&session.header_value())
-                .map_err(|_| Error::InvalidUrl("session cookie has invalid characters".into()))?;
-            value.set_sensitive(true);
-            headers.insert(header::COOKIE, value);
-        }
-        let label = display_url(&url);
-
+        body: Option<bytes::Bytes>,
+    ) -> Result<reqwest::Response> {
+        let cookie = self.cookie.as_ref().filter(|_| self.cookie_allowed(url));
         let mut attempt = 0u32;
         loop {
             self.wait_for_slot().await;
-            let mut req = self
-                .http
-                .request(method.clone(), url.clone())
-                .headers(headers.clone())
-                .query(query);
-            if let Some(b) = body {
-                req = req.json(b);
+            let mut req = self.http.request(method.clone(), url.clone()).query(query);
+            if let Some(value) = cookie {
+                req = req.header(header::COOKIE, value.clone());
             }
-            tracing::debug!(method = %method, url = %label, attempt, "substack request");
+            if let Some(b) = &body {
+                req = req
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(b.clone());
+            }
+            tracing::debug!(method = %method, url = %display_url(url), attempt, "substack request");
             let resp = req.send().await?;
             let status = resp.status();
 
@@ -151,7 +156,7 @@ impl Transport {
                     } else {
                         Error::Api {
                             status: status.as_u16(),
-                            url: label,
+                            url: display_url(url),
                             message: "service unavailable".into(),
                         }
                     });
@@ -161,34 +166,38 @@ impl Transport {
                 if wait > self.pacing.max_retry_wait {
                     return Err(Error::RateLimited { retry_after });
                 }
-                tracing::warn!(url = %label, ?wait, status = status.as_u16(), "backing off before retry");
+                tracing::warn!(url = %display_url(url), ?wait, status = status.as_u16(), "backing off before retry");
                 tokio::time::sleep(wait).await;
                 attempt += 1;
                 continue;
             }
 
-            let bytes = resp.bytes().await?;
-            if !status.is_success() {
-                return Err(map_status(status, label, &bytes));
-            }
-            // Some write endpoints answer with an empty body; read that as `null`.
-            let body: &[u8] = if bytes.iter().all(u8::is_ascii_whitespace) {
-                b"null"
-            } else {
-                &bytes
-            };
-            return serde_json::from_slice(body)
-                .map_err(|source| Error::Decode { url: label, source });
+            return Ok(resp);
         }
     }
 }
 
+async fn decode<T: DeserializeOwned>(resp: reqwest::Response, url: &Url) -> Result<T> {
+    let status = resp.status();
+    let bytes = resp.bytes().await?;
+    if !status.is_success() {
+        return Err(map_status(status, display_url(url), &bytes));
+    }
+    // Some write endpoints answer with an empty body; read that as `null`.
+    let body: &[u8] = if bytes.iter().all(u8::is_ascii_whitespace) {
+        b"null"
+    } else {
+        &bytes
+    };
+    serde_json::from_slice(body).map_err(|source| Error::Decode {
+        url: display_url(url),
+        source,
+    })
+}
+
 /// URL without its query string, safe to put in errors and logs.
 fn display_url(url: &Url) -> String {
-    let mut u = url.clone();
-    u.set_query(None);
-    u.set_fragment(None);
-    u.to_string()
+    url[..url::Position::AfterPath].to_owned()
 }
 
 fn map_status(status: StatusCode, url: String, body: &[u8]) -> Error {
@@ -233,7 +242,8 @@ fn parse_retry_after(headers: &HeaderMap) -> Option<Duration> {
         return Some(Duration::from_secs(secs));
     }
     let when = chrono::DateTime::parse_from_rfc2822(raw).ok()?;
-    let delta = when.with_timezone(&chrono::Utc) - chrono::Utc::now();
+    let delta = when.with_timezone(&chrono::Utc)
+        - chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now());
     Some(delta.to_std().unwrap_or(Duration::ZERO))
 }
 
@@ -297,7 +307,8 @@ mod tests {
             Some(Session::new("x")),
             None,
             Pacing::default(),
-        );
+        )
+        .unwrap();
         let ok = |s: &str| t.cookie_allowed(&Url::parse(s).unwrap());
         assert!(ok("https://substack.com/api/v1/x"));
         assert!(ok("https://news.substack.com/api/v1/x"));

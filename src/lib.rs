@@ -30,6 +30,9 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+#[cfg(not(any(feature = "rustls", feature = "native-tls")))]
+compile_error!("enable the rustls or native-tls feature for HTTPS");
+
 mod client;
 mod error;
 pub mod models;

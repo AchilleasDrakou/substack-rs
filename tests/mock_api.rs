@@ -608,6 +608,7 @@ mod write {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
             .and(path("/api/v1/comment/feed"))
+            .and(header("content-type", "application/json"))
             .and(header("cookie", "substack.sid=test-session-value"))
             .and(body_partial_json(serde_json::json!({
                 "bodyJson": { "type": "doc", "content": [ { "type": "paragraph" } ] },

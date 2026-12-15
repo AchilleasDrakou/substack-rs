@@ -47,6 +47,11 @@ pub enum Error {
         message: String,
     },
 
+    /// A write request could not be encoded as JSON.
+    #[cfg(feature = "write")]
+    #[error("could not encode request body: {0}")]
+    Encode(#[source] serde_json::Error),
+
     /// The response body was not the JSON shape this crate expected. Substack's
     /// web API is unofficial and can change without notice.
     #[error("unexpected response from {url}: {source}")]

@@ -19,6 +19,11 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 futures-util = "0.3"   # for StreamExt / TryStreamExt on paginated results
 ```
 
+The defaults are `rustls` for HTTPS and `brotli` for compressed responses.
+Gzip and HTTP/2 are always enabled. To use the system TLS library instead,
+set `default-features = false` and `features = ["native-tls", "brotli"]`.
+Enable at least one TLS backend.
+
 To publish notes, comment or like:
 
 ```toml
